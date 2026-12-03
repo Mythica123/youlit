@@ -19,6 +19,6 @@ export default function App() {
     <main className="main-content">
       {page === 'reports' ? <ReportsPage/> : page === 'settings' ? <SettingsPage/> : <NavigatePage onStartJourney={startJourney}/>}
     </main>
-    <footer className="app-footer"><span>youlit · Navigate with confidence.</span><span>Hackathon prototype · Not a guarantee of safety</span></footer>
+    <footer className="app-footer"><span>youlit · Navigate with confidence.</span></footer>
   </div>;
 }
