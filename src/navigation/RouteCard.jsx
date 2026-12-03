@@ -15,7 +15,9 @@ export default function RouteCard({ route, selected, onSelect }) {
           </div>
           <div>
             <h3>{title}</h3>
-            <span className="muted-text">Estimated walking time</span>
+            <span className="muted-text">
+              {isSafetyFirst ? 'Unverified alternative' : 'Estimated walking time'}
+            </span>
           </div>
         </div>
         <div className="route-duration">{route.durationMinutes}<small> min</small></div>

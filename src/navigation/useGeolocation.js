@@ -27,12 +27,6 @@ export default function useGeolocation() {
   useEffect(() => {
     if (!watching) return undefined;
 
-    if (!navigator.geolocation) {
-      setError('Location is not supported by this browser. You can still use the predefined routes.');
-      setLoading(false);
-      return undefined;
-    }
-
     const watchId = navigator.geolocation.watchPosition(
       ({ coords }) => {
         setLocation([coords.latitude, coords.longitude]);
