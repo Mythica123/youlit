@@ -63,14 +63,14 @@ export default function MapView({
             <CircleMarker
               center={firstRoute.coordinates[0]}
               radius={8}
-              pathOptions={{ color: '#552887', fillColor: '#6d3ba8', fillOpacity: 1, weight: 3 }}
+              pathOptions={{ color: '#98254f', fillColor: '#b83268', fillOpacity: 1, weight: 3 }}
             >
               <Tooltip>{firstRoute.origin}</Tooltip>
             </CircleMarker>
             <CircleMarker
               center={firstRoute.coordinates[firstRoute.coordinates.length - 1]}
               radius={8}
-              pathOptions={{ color: '#552887', fillColor: '#ffffff', fillOpacity: 1, weight: 3 }}
+              pathOptions={{ color: '#98254f', fillColor: '#ffffff', fillOpacity: 1, weight: 3 }}
             >
               <Tooltip>{firstRoute.destination}</Tooltip>
             </CircleMarker>
