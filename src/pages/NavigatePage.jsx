@@ -1,46 +1,99 @@
 import { Info, Navigation } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import LocationInput from '../navigation/LocationInput';
 import MapView from '../navigation/MapView';
 import RouteCard from '../navigation/RouteCard';
-import { journeys } from '../navigation/journeys';
+import { findWalkingRoutes, geocodePlace } from '../navigation/routing';
 import useGeolocation from '../navigation/useGeolocation';
 
 export default function NavigatePage({onStartJourney}) {
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
-  const [displayedJourneyId, setDisplayedJourneyId] = useState(null);
+  const [originPlace, setOriginPlace] = useState(null);
+  const [destinationPlace, setDestinationPlace] = useState(null);
+  const [matchedPlaces, setMatchedPlaces] = useState(null);
+  const [routes, setRoutes] = useState([]);
   const [selectedRouteId, setSelectedRouteId] = useState(null);
+  const [loadingRoutes, setLoadingRoutes] = useState(false);
+  const [routeError, setRouteError] = useState(null);
+  const requestController = useRef(null);
   const { location, loading, error, requestLocation } = useGeolocation();
-  const matchingJourney = useMemo(
-    () => journeys.find((journey) => journey.origin === origin && journey.destination === destination),
-    [origin, destination],
-  );
-  const displayedJourney = matchingJourney?.id === displayedJourneyId ? matchingJourney : null;
-  const routes = displayedJourney?.alternatives ?? [];
   const selectedRoute = routes.find((route) => route.id === selectedRouteId);
+
+  useEffect(() => () => requestController.current?.abort(), []);
+
+  function clearSearchResults() {
+    requestController.current?.abort();
+    requestController.current = null;
+    setRoutes([]);
+    setMatchedPlaces(null);
+    setSelectedRouteId(null);
+    setRouteError(null);
+    setLoadingRoutes(false);
+  }
 
   function handleOriginChange(value) {
     setOrigin(value);
-    setDestination('');
-    setDisplayedJourneyId(null);
-    setSelectedRouteId(null);
+    setOriginPlace(null);
+    clearSearchResults();
   }
 
   function handleDestinationChange(value) {
     setDestination(value);
-    setDisplayedJourneyId(null);
-    setSelectedRouteId(null);
+    setDestinationPlace(null);
+    clearSearchResults();
   }
 
-  function handleFindRoutes() {
-    if (!matchingJourney) return;
-    setDisplayedJourneyId(matchingJourney.id);
-    setSelectedRouteId(matchingJourney.alternatives[0].id);
+  function handleOriginPlaceSelect(place) {
+    setOrigin(place.name);
+    setOriginPlace(place);
+    clearSearchResults();
+  }
+
+  function handleDestinationPlaceSelect(place) {
+    setDestination(place.name);
+    setDestinationPlace(place);
+    clearSearchResults();
+  }
+
+  async function handleFindRoutes() {
+    clearSearchResults();
+    const controller = new AbortController();
+    requestController.current = controller;
+    setLoadingRoutes(true);
+
+    try {
+      const [matchedOrigin, matchedDestination] = await Promise.all([
+        originPlace || geocodePlace(origin, controller.signal),
+        destinationPlace || geocodePlace(destination, controller.signal),
+      ]);
+      const foundRoutes = await findWalkingRoutes(
+        matchedOrigin,
+        matchedDestination,
+        controller.signal,
+      );
+      if (requestController.current !== controller) return;
+      setMatchedPlaces({ origin: matchedOrigin, destination: matchedDestination });
+      setRoutes(foundRoutes);
+      setSelectedRouteId(foundRoutes[0]?.id ?? null);
+    } catch (requestError) {
+      if (requestError.name !== 'AbortError' && requestController.current === controller) {
+        setRouteError(requestError.message || 'Unable to find walking routes. Please try again.');
+      }
+    } finally {
+      if (requestController.current === controller) {
+        requestController.current = null;
+        setLoadingRoutes(false);
+      }
+    }
   }
 
   function handleSelectRoute(route) {
     setSelectedRouteId(route.id);
+  }
+
+  function handleStartJourney() {
+    if (selectedRoute) onStartJourney?.(selectedRoute);
   }
 
   return (
@@ -48,26 +101,32 @@ export default function NavigatePage({onStartJourney}) {
       <div className="page-heading">
         <div className="eyebrow"><Navigation size={15} /> YOUR JOURNEY</div>
         <h1>Where are you headed?</h1>
-        <p>Compare predefined walking route alternatives around UMass Amherst.</p>
+        <p>Find walking routes between mappable places using OpenStreetMap-based services.</p>
       </div>
       <div className="navigate-layout">
         <aside className="route-sidebar">
           <section className="card route-planner">
             <h2>Plan your route</h2>
-            <p className="section-description">Choose from supported campus and downtown locations.</p>
+            <p className="section-description">Enter an address, landmark, or place name.</p>
             <LocationInput
               origin={origin}
               destination={destination}
+              originPlace={originPlace}
+              destinationPlace={destinationPlace}
               onOriginChange={handleOriginChange}
               onDestinationChange={handleDestinationChange}
+              onOriginPlaceSelect={handleOriginPlaceSelect}
+              onDestinationPlaceSelect={handleDestinationPlaceSelect}
               onFindRoutes={handleFindRoutes}
+              loading={loadingRoutes}
             />
           </section>
+          {routeError && <p className="location-status location-error" role="alert">{routeError}</p>}
           {routes.length > 0 && (
             <section className="route-options" aria-labelledby="compare-routes-heading">
               <div className="section-heading">
                 <h2 id="compare-routes-heading">Compare routes</h2>
-                <span className="small-tag">2 alternatives</span>
+                <span className="small-tag">{routes.length} {routes.length === 1 ? 'route' : 'alternatives'}</span>
               </div>
               {routes.map((route) => (
                 <RouteCard
@@ -77,12 +136,11 @@ export default function NavigatePage({onStartJourney}) {
                   onSelect={handleSelectRoute}
                 />
               ))}
-              <button
-                type="button"
-                className="btn btn-primary full-width"
-                disabled={!selectedRoute}
-                onClick={() => onStartJourney?.(selectedRoute)}
-              >
+              <div className="info-note">
+                <Info size={17} aria-hidden="true" />
+                <p>Walking routes are generated from OpenStreetMap data. “Safety-first” is only an alternative route; street lighting, open-business, and foot-traffic explanations are illustrative demo data, not verified for these streets.</p>
+              </div>
+              <button type="button" className="btn btn-primary full-width" disabled={!selectedRoute} onClick={handleStartJourney}>
                 Start Journey
               </button>
             </section>
@@ -92,7 +150,7 @@ export default function NavigatePage({onStartJourney}) {
           <div className="map-header">
             <div>
               <h2>Route overview</h2>
-              <p>{displayedJourney ? `${displayedJourney.origin} to ${displayedJourney.destination}` : 'UMass Amherst and Amherst, Massachusetts'}</p>
+              <p>{matchedPlaces ? `${matchedPlaces.origin.name} to ${matchedPlaces.destination.name}` : 'Search for a place to begin'}</p>
             </div>
           </div>
           <MapView
